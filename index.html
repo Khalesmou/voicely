@@ -1,0 +1,293 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>VoiceAction — AI Voice Notes</title>
+  <style>
+    :root {
+      --bg: #0f172a; --card: #1e293b; --card-2: #0b1220;
+      --text: #f8fafc; --muted: #94a3b8; --accent: #38bdf8;
+      --accent-2: #6366f1; --danger: #ef4444; --success: #22c55e;
+      --border: #334155;
+    }
+    body.light {
+      --bg: #f1f5f9; --card: #ffffff; --card-2: #e2e8f0;
+      --text: #0f172a; --muted: #475569; --accent: #0284c7;
+      --accent-2: #4f46e5; --border: #cbd5e1;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0; font-family: system-ui, -apple-system, sans-serif;
+      background: var(--bg); color: var(--text); padding: 16px;
+      transition: background 0.2s, color 0.2s;
+    }
+    .app { max-width: 480px; margin: 0 auto; padding-bottom: 40px; }
+    header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 14px; }
+    h1 { font-size: 1.4rem; margin: 0; display: flex; align-items: center; gap: 8px; }
+    .icon-btn {
+      background: var(--card); color: var(--text); border: 1px solid var(--border);
+      border-radius: 10px; padding: 8px 10px; cursor: pointer; font-size: 0.9rem;
+    }
+    .quota {
+      background: var(--card); border: 1px solid var(--border); border-radius: 12px;
+      padding: 10px 14px; font-size: 0.85rem; display: flex; justify-content: space-between;
+      align-items: center; margin-bottom: 14px;
+    }
+    .badge {
+      background: var(--accent-2); color: #fff; padding: 3px 9px;
+      border-radius: 999px; font-size: 0.75rem; font-weight: 600;
+    }
+    .card {
+      background: var(--card); border: 1px solid var(--border);
+      border-radius: 16px; padding: 16px; margin-bottom: 14px;
+    }
+    .timer { font-size: 1.5rem; font-weight: 700; text-align: center; margin: 8px 0; font-variant-numeric: tabular-nums; }
+    textarea {
+      width: 100%; background: var(--card-2); color: var(--text);
+      border: 1px solid var(--border); border-radius: 10px; padding: 10px;
+      font-family: inherit; font-size: 0.95rem; resize: vertical;
+    }
+    .btn {
+      width: 100%; padding: 13px; border: none; border-radius: 12px;
+      font-weight: 700; font-size: 0.95rem; cursor: pointer; margin-top: 8px;
+    }
+    .btn-primary { background: var(--accent); color: #fff; }
+    .btn-secondary { background: var(--accent-2); color: #fff; }
+    .btn-danger { background: var(--danger); color: #fff; }
+    .btn-wa { background: var(--success); color: #fff; }
+    .btn-outline { background: transparent; color: var(--text); border: 1px solid var(--border); }
+    .row { display: flex; gap: 8px; }
+    .row .btn { margin-top: 8px; }
+    .tabs { display: flex; gap: 6px; margin: 10px 0; overflow-x: auto; }
+    .tab {
+      background: var(--card-2); color: var(--muted); border: 1px solid var(--border);
+      padding: 6px 12px; border-radius: 999px; font-size: 0.8rem; cursor: pointer; white-space: nowrap;
+    }
+    .tab.active { background: var(--accent); color: #fff; border-color: var(--accent); }
+    ul { padding-left: 18px; margin: 6px 0; }
+    li { margin-bottom: 6px; line-height: 1.4; }
+    .history-item {
+      padding: 10px; border: 1px solid var(--border); border-radius: 10px;
+      margin-bottom: 8px; cursor: pointer; background: var(--card-2);
+    }
+    .history-item small { color: var(--muted); display: block; margin-top: 3px; }
+    .hidden { display: none; }
+    .muted { color: var(--muted); font-size: 0.85rem; }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <header>
+      <h1>🎙️ VoiceAction</h1>
+      <button class="icon-btn" id="themeBtn">☀️ / 🌙</button>
+    </header>
+
+    <div class="quota">
+      <span id="quotaText">Quota gratuit : 5 / 5 notes</span>
+      <span class="badge">Free Plan</span>
+    </div>
+
+    <!-- Zone Enregistrement -->
+    <div class="card">
+      <div class="muted" id="status">Prêt à enregistrer un vocal ou coller un texte</div>
+      <div class="timer" id="timer">00:00</div>
+      <textarea id="transcript" rows="4" placeholder="Parle au micro ou colle ici un message vocal / notes brutes..."></textarea>
+
+      <button class="btn btn-primary" id="startBtn">▶ Démarrer l'enregistrement</button>
+      <button class="btn btn-danger hidden" id="stopBtn">⏹ Arrêter et analyser</button>
+      <button class="btn btn-secondary" id="analyzeBtn">✨ Structurer en plan d'action</button>
+    </div>
+
+    <!-- Zone Résultat -->
+    <div id="resultCard" class="card hidden">
+      <div style="display:flex; justify-content:space-between; align-items:center;">
+        <h3 id="resTitle" style="margin:0;">Titre</h3>
+        <span class="badge" id="resLang">FR</span>
+      </div>
+
+      <div class="tabs">
+        <button class="tab active" data-tab="summary">Résumé</button>
+        <button class="tab" data-tab="decisions">Décisions</button>
+        <button class="tab" data-tab="tasks">Tâches</button>
+        <button class="tab" data-tab="followup">Message</button>
+        <button class="tab" data-tab="raw">Texte brut</button>
+      </div>
+
+      <div id="tab-summary"><ul id="resSummary"></ul></div>
+      <div id="tab-decisions" class="hidden"><ul id="resDecisions"></ul></div>
+      <div id="tab-tasks" class="hidden"><ul id="resTasks" style="list-style:none; padding-left:0;"></ul></div>
+      <div id="tab-followup" class="hidden"><textarea id="resFollowUp" rows="5"></textarea></div>
+      <div id="tab-raw" class="hidden"><textarea id="resRaw" rows="5" readonly></textarea></div>
+
+      <div class="row">
+        <button class="btn btn-outline" id="copyBtn">📋 Copier</button>
+        <button class="btn btn-wa" id="waBtn">💬 WhatsApp</button>
+      </div>
+      <button class="btn btn-outline" id="emailBtn">✉️ Envoyer par Email</button>
+    </div>
+
+    <!-- Historique -->
+    <div class="card">
+      <h3 style="margin:0 0 10px 0;">📂 Notes récentes</h3>
+      <div id="historyList" class="muted">Aucune note enregistrée pour l'instant.</div>
+    </div>
+  </div>
+
+  <script>
+    const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
+    const statusEl = document.getElementById('status');
+    const timerEl = document.getElementById('timer');
+    const transcriptEl = document.getElementById('transcript');
+    const startBtn = document.getElementById('startBtn');
+    const stopBtn = document.getElementById('stopBtn');
+    const analyzeBtn = document.getElementById('analyzeBtn');
+    const resultCard = document.getElementById('resultCard');
+    const historyList = document.getElementById('historyList');
+    const quotaText = document.getElementById('quotaText');
+
+    let recognition = null, timerInt = null, seconds = 0;
+    let notes = JSON.parse(localStorage.getItem('va_notes') || '[]');
+    const FREE_LIMIT = 5;
+
+    document.getElementById('themeBtn').onclick = () => document.body.classList.toggle('light');
+
+    function updateQuota() {
+      const left = Math.max(0, FREE_LIMIT - notes.length);
+      quotaText.textContent = `Quota gratuit : ${left} / ${FREE_LIMIT} notes`;
+    }
+
+    function formatTime(s) {
+      const m = String(Math.floor(s / 60)).padStart(2, '0');
+      const sec = String(s % 60).padStart(2, '0');
+      return `${m}:${sec}`;
+    }
+
+    if (SpeechRec) {
+      recognition = new SpeechRec();
+      recognition.continuous = true;
+      recognition.interimResults = true;
+      recognition.onresult = (e) => {
+        let t = '';
+        for (let i = 0; i < e.results.length; i++) t += e.results[i][0].transcript + ' ';
+        transcriptEl.value = t.trim();
+      };
+      recognition.onerror = () => statusEl.textContent = "Micro indisponible. Colle ton texte manuellement.";
+    }
+
+    startBtn.onclick = () => {
+      if (!recognition) {
+        statusEl.textContent = "Micro non supporté sur ce navigateur. Utilise le champ texte.";
+        return;
+      }
+      seconds = 0;
+      timerEl.textContent = '00:00';
+      timerInt = setInterval(() => { seconds++; timerEl.textContent = formatTime(seconds); }, 1000);
+      recognition.start();
+      statusEl.textContent = "🔴 Enregistrement en cours...";
+      startBtn.classList.add('hidden');
+      stopBtn.classList.remove('hidden');
+    };
+
+    stopBtn.onclick = () => {
+      if (recognition) recognition.stop();
+      clearInterval(timerInt);
+      statusEl.textContent = "✅ Enregistrement terminé";
+      startBtn.classList.remove('hidden');
+      stopBtn.classList.add('hidden');
+      processNote();
+    };
+
+    analyzeBtn.onclick = processNote;
+
+    function detectLang(text) {
+      if (/[\u0600-\u06FF]/.test(text)) return 'AR';
+      if (/\b(the|and|for|meeting|client|will|send)\b/i.test(text)) return 'EN';
+      return 'FR';
+    }
+
+    function processNote() {
+      const raw = transcriptEl.value.trim();
+      if (!raw) return alert("Enregistre un vocal ou écris un texte d'abord.");
+      const sentences = raw.split(/[.!?\n]+/).map(s => s.trim()).filter(Boolean);
+      const summary = sentences.slice(0, 4);
+      const decisions = sentences.filter(s => /décid|valid|accord|ok pour|confirm|prix|budget|decide|agree/i.test(s));
+      const tasks = sentences.filter(s => /faire|envoyer|appeler|préparer|demain|lundi|devis|facture|send|call|prepare|tomorrow|need to/i.test(s));
+
+      const note = {
+        id: Date.now(),
+        title: (sentences[0] || "Note vocale").split(' ').slice(0, 6).join(' '),
+        lang: detectLang(raw),
+        date: new Date().toLocaleString('fr-FR'),
+        duration: formatTime(seconds),
+        summary,
+        decisions: decisions.length ? decisions : ["À confirmer lors du prochain échange."],
+        tasks: tasks.length ? tasks : ["Relire cette note et confirmer la prochaine étape."],
+        followUp: `Bonjour,\n\nSuite à notre échange, voici les points clés :\n- ${summary.join('\n- ')}\n\nJe reste disponible pour la suite.\nCordialement,`,
+        raw
+      };
+
+      notes.unshift(note);
+      localStorage.setItem('va_notes', JSON.stringify(notes));
+      updateQuota();
+      renderHistory();
+      showNote(note);
+    }
+
+    function showNote(note) {
+      document.getElementById('resTitle').textContent = note.title;
+      document.getElementById('resLang').textContent = note.lang;
+      document.getElementById('resSummary').innerHTML = note.summary.map(s => `<li>${s}</li>`).join('');
+      document.getElementById('resDecisions').innerHTML = note.decisions.map(d => `<li>${d}</li>`).join('');
+      document.getElementById('resTasks').innerHTML = note.tasks.map(t => `<li><label><input type="checkbox"> ${t}</label></li>`).join('');
+      document.getElementById('resFollowUp').value = note.followUp;
+      document.getElementById('resRaw').value = note.raw;
+      resultCard.classList.remove('hidden');
+      resultCard.scrollIntoView({ behavior: 'smooth' });
+    }
+
+    function renderHistory() {
+      if (!notes.length) {
+        historyList.innerHTML = "Aucune note enregistrée pour l'instant.";
+        return;
+      }
+      historyList.innerHTML = notes.map(n => `
+        <div class="history-item" data-id="${n.id}">
+          <strong>${n.title}</strong> <span class="badge">${n.lang}</span>
+          <small>${n.date} • ${n.duration}</small>
+        </div>
+      `).join('');
+      document.querySelectorAll('.history-item').forEach(el => {
+        el.onclick = () => showNote(notes.find(n => n.id == el.dataset.id));
+      });
+    }
+
+    document.querySelectorAll('.tab').forEach(btn => {
+      btn.onclick = () => {
+        document.querySelectorAll('.tab').forEach(b => b.classList.remove('active'));
+        btn.classList.add('active');
+        ['summary','decisions','tasks','followup','raw'].forEach(t => {
+          document.getElementById(`tab-${t}`).classList.toggle('hidden', t !== btn.dataset.tab);
+        });
+      };
+    });
+
+    document.getElementById('copyBtn').onclick = () => {
+      navigator.clipboard.writeText(document.getElementById('resFollowUp').value);
+      alert("Message copié !");
+    };
+    document.getElementById('waBtn').onclick = () => {
+      const msg = encodeURIComponent(document.getElementById('resFollowUp').value);
+      window.open(`https://wa.me/?text=${msg}`, '_blank');
+    };
+    document.getElementById('emailBtn').onclick = () => {
+      const body = encodeURIComponent(document.getElementById('resFollowUp').value);
+      const sub = encodeURIComponent(document.getElementById('resTitle').textContent);
+      window.location.href = `mailto:?subject=${sub}&body=${body}`;
+    };
+
+    updateQuota();
+    renderHistory();
+  </script>
+</body>
+</html>
